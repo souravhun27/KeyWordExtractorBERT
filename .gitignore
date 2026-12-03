@@ -1,5 +1,16 @@
+# Python
 __pycache__/
 *.pyc
-*.log
+.venv/
+.pytest_cache/
+backend/.cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Secrets & local
 .env
+*.log
 .DS_Store
+.claude/settings.local.json

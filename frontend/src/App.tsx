@@ -380,7 +380,7 @@ function HowItWorks() {
         ))}
       </div>
       <div className="mt-8 flex flex-wrap justify-center gap-2">
-        {["BGE-small-en-v1.5", "ONNX Runtime", "spaCy", "MMR", "Ward clustering", "PCA", "BM25", "RRF", "Llama 3.3 70B · Groq", "FastAPI · SSE", "React · Motion"].map((t) => (
+        {["BGE-small-en-v1.5", "ONNX Runtime", "spaCy", "MMR", "Ward clustering", "PCA", "BM25", "RRF", "Gemini · Llama 3.3 · Claude", "FastAPI · SSE", "React · Motion"].map((t) => (
           <span key={t} className="rounded-full bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-haze ring-1 ring-white/10">
             {t}
           </span>

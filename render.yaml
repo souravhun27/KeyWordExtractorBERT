@@ -1,5 +1,5 @@
 # Render Blueprint: free web service (512 MB RAM) running Lumen in lean mode.
-# Dashboard → New → Blueprint → pick this repo, then fill in GROQ_API_KEY.
+# Dashboard → New → Blueprint → pick this repo, then fill in GEMINI_API_KEY.
 services:
   - type: web
     name: lumen
@@ -10,5 +10,5 @@ services:
     envVars:
       - key: LEAN_MODE
         value: "1"
-      - key: GROQ_API_KEY
+      - key: GEMINI_API_KEY
         sync: false

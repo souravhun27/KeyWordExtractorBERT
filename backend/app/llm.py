@@ -1,5 +1,6 @@
 """Provider-agnostic streaming LLM layer.
 
+* gemini     — Google Gemini via its OpenAI-compatible endpoint (free tier in AI Studio).
 * groq       — free tier, Llama 3.3 70B on LPUs (~300 tok/s). OpenAI-compatible REST.
 * anthropic  — Claude via the official Anthropic SDK (paid, optional).
 * none       — the app still works; callers use local extractive fallbacks.
@@ -25,8 +26,20 @@ def enabled() -> bool:
 
 
 async def stream(system: str, messages: list[dict], max_tokens: int = 1200, temperature: float = 0.3) -> AsyncIterator[str]:
-    if settings.provider == "groq":
-        async for tok in _groq_stream(system, messages, max_tokens, temperature):
+    if settings.provider == "gemini":
+        # Gemini 2.5+ models may "think" first and those tokens count against max_tokens,
+        # so give headroom; the visible answer length is governed by the prompt.
+        extra = {"reasoning_effort": settings.gemini_reasoning_effort} if settings.gemini_reasoning_effort else {}
+        async for tok in _openai_compat_stream(
+            "Gemini", settings.gemini_base_url, settings.gemini_api_key, settings.gemini_model,
+            system, messages, max_tokens * 4, temperature, extra,
+        ):
+            yield tok
+    elif settings.provider == "groq":
+        async for tok in _openai_compat_stream(
+            "Groq", settings.groq_base_url, settings.groq_api_key, settings.groq_model,
+            system, messages, max_tokens, temperature,
+        ):
             yield tok
     elif settings.provider == "anthropic":
         async for tok in _anthropic_stream(system, messages, max_tokens):
@@ -48,21 +61,32 @@ async def complete_json(system: str, prompt: str, max_tokens: int = 900) -> dict
     return json.loads(match.group(0))
 
 
-# --------------------------------------------------------------------------- groq
-async def _groq_stream(system, messages, max_tokens, temperature) -> AsyncIterator[str]:
+# ------------------------------------------------- OpenAI-compatible (Gemini, Groq)
+async def _openai_compat_stream(
+    label: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    system: str,
+    messages: list[dict],
+    max_tokens: int,
+    temperature: float,
+    extra: dict | None = None,
+) -> AsyncIterator[str]:
     payload = {
-        "model": settings.groq_model,
+        "model": model,
         "messages": [{"role": "system", "content": system}, *messages],
         "max_tokens": max_tokens,
         "temperature": temperature,
         "stream": True,
+        **(extra or {}),
     }
-    headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
-        async with client.stream("POST", f"{settings.groq_base_url}/chat/completions", json=payload, headers=headers) as r:
+    headers = {"Authorization": f"Bearer {api_key}"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
+        async with client.stream("POST", f"{base_url.rstrip('/')}/chat/completions", json=payload, headers=headers) as r:
             if r.status_code != 200:
                 body = (await r.aread()).decode(errors="ignore")[:300]
-                raise LLMError(f"Groq {r.status_code}: {body}")
+                raise LLMError(f"{label} {r.status_code}: {body}")
             async for line in r.aiter_lines():
                 if not line.startswith("data: "):
                     continue

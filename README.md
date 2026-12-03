@@ -12,6 +12,8 @@ pinned: false
 
 **Paste or drop any document. Lumen finds what it's really about with transformer embeddings, maps its themes as an interactive constellation, writes a grounded brief, and answers questions with clickable citations.**
 
+**▶ Live demo: [lumen-sjc5.onrender.com](https://lumen-sjc5.onrender.com)** (free tier: the first visit after a quiet spell takes ~50 s to wake up)
+
 ![Lumen results view](docs/results.jpg)
 
 It's a full NLP + GenAI pipeline built from first principles (not a wrapper around one library call), with a UI designed to feel like a product. Everything runs on **free tiers**: local ONNX embeddings, a free LLM API, and free hosting.

@@ -36,8 +36,16 @@ class Settings:
     # Local embedding model (ONNX via fastembed). 384-dim, ~67 MB, strong MTEB scores.
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "BAAI/bge-small-en-v1.5"))
 
-    # LLM provider: "groq" (free tier, OpenAI-compatible), "anthropic", or "none".
-    # Auto-detected from whichever key is present when LLM_PROVIDER is unset.
+    # LLM provider: "gemini" or "groq" (free tiers, OpenAI-compatible), "anthropic", or "none".
+    # Auto-detected from whichever key is present (in that order) when LLM_PROVIDER is unset.
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-2.5-flash"))
+    gemini_base_url: str = field(
+        default_factory=lambda: _env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    )
+    # Optional: "none" | "low" | "medium" | "high" — how much the model thinks before answering.
+    gemini_reasoning_effort: str = field(default_factory=lambda: _env("GEMINI_REASONING_EFFORT").lower())
+
     groq_api_key: str = field(default_factory=lambda: _env("GROQ_API_KEY"))
     groq_model: str = field(default_factory=lambda: _env("GROQ_MODEL", "llama-3.3-70b-versatile"))
     groq_base_url: str = field(default_factory=lambda: _env("GROQ_BASE_URL", "https://api.groq.com/openai/v1"))
@@ -58,8 +66,10 @@ class Settings:
 
     @property
     def provider(self) -> str:
-        if self.provider_override in {"groq", "anthropic", "none"}:
+        if self.provider_override in {"gemini", "groq", "anthropic", "none"}:
             return self.provider_override
+        if self.gemini_api_key:
+            return "gemini"
         if self.groq_api_key:
             return "groq"
         if self.anthropic_api_key:
@@ -68,7 +78,9 @@ class Settings:
 
     @property
     def llm_model(self) -> str:
-        return {"groq": self.groq_model, "anthropic": self.anthropic_model}.get(self.provider, "")
+        return {"gemini": self.gemini_model, "groq": self.groq_model, "anthropic": self.anthropic_model}.get(
+            self.provider, ""
+        )
 
 
 settings = Settings()

@@ -44,7 +44,7 @@ Everything is linked: hovering a keyphrase lights it up on the map, in the ranke
 │ embeddings.py  BAAI/bge-small-en-v1.5 via fastembed (ONNX Runtime, CPU, no PyTorch)              │
 │ keyphrases.py  POS candidates → embed → relevance → MMR → Ward clustering → PCA map → edges       │
 │ rag.py         chunk index · BM25 · dense search · RRF fusion · context compression · LRU store  │
-│ llm.py         streaming provider layer: Groq (free, Llama 3.3 70B) | Anthropic Claude | none     │
+│ llm.py         streaming provider layer: Gemini | Groq (free tiers) | Anthropic Claude | none     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,7 +65,7 @@ Requirements: Python 3.11, Node 20.19+.
 # 1. Backend
 python -m venv .venv
 .venv\Scripts\pip install -r backend/requirements.txt
-copy backend\.env.example backend\.env   # paste a free Groq key (optional)
+copy backend\.env.example backend\.env   # paste a free Gemini key (optional)
 cd backend; ..\.venv\Scripts\python -m uvicorn app.main:app --port 8000 --reload
 ```
 
@@ -82,9 +82,9 @@ Open http://localhost:5173. Run the tests with `cd backend; ..\.venv\Scripts\pyt
 
 Free CPU Spaces give 2 vCPU and 16 GB RAM, which is plenty. The `Dockerfile` builds the UI and serves it from FastAPI on port 7860.
 
-1. Create a free key at [console.groq.com](https://console.groq.com/keys) (optional, but needed for GenAI features).
+1. Create a free Gemini API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (optional, but needed for GenAI features). A Gemini app subscription is not needed and doesn't include API access. Groq works too.
 2. Create a new Space at [huggingface.co/new-space](https://huggingface.co/new-space) and choose **Docker → Blank**.
-3. In the Space's **Settings → Variables and secrets**, add the secret `GROQ_API_KEY`.
+3. In the Space's **Settings → Variables and secrets**, add the secret `GEMINI_API_KEY`.
 4. Push this repository to the Space:
    ```powershell
    git remote add space https://huggingface.co/spaces/<your-user>/lumen
@@ -108,7 +108,7 @@ Set `LEAN_MODE=1` and the API fits in **~260 MB peak** (measured on a 60k-charac
 
 How lean mode keeps phrase quality without a tagger: `scripts/build_verb_lexicon.py` counts how each word is tagged across 1M words of the Brown corpus. Words that are mostly verbs or adverbs always break a candidate phrase. Noun-or-verb words break it only after a plural noun ("trees **need**", "teams **measure**"). The tagger is distilled into two text files, with no runtime dependency.
 
-Deploy: on [Render](https://render.com) choose **New → Blueprint**, pick this repository, and fill in `GROQ_API_KEY`. `render.yaml` already sets `LEAN_MODE=1`. Free instances sleep after 15 minutes idle, and the first request after that takes about a minute.
+Deploy: on [Render](https://render.com) choose **New → Blueprint**, pick this repository, and fill in `GEMINI_API_KEY`. `render.yaml` already sets `LEAN_MODE=1`. Free instances sleep after 15 minutes idle, and the first request after that takes about a minute.
 
 The same switch works anywhere, for example `LEAN_MODE=1` with `pip install -r backend/requirements-lean.txt` on a small VM.
 
@@ -120,11 +120,14 @@ Deploy the API as in Option A, then import `frontend/` into [Vercel](https://ver
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GROQ_API_KEY` | none | Enables the free Groq LLM provider |
+| `GEMINI_API_KEY` | none | Enables Google Gemini (free tier); checked first |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Any Gemini model on the OpenAI-compatible endpoint |
+| `GEMINI_REASONING_EFFORT` | unset | `none`, `low`, `medium` or `high`: trades thinking time for speed |
+| `GROQ_API_KEY` | none | Enables the free Groq provider instead |
 | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Any chat model Groq serves |
 | `ANTHROPIC_API_KEY` | none | Use Claude instead (paid; uses the official SDK) |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model id |
-| `LLM_PROVIDER` | auto | Force `groq`, `anthropic` or `none` |
+| `LLM_PROVIDER` | auto | Force `gemini`, `groq`, `anthropic` or `none` |
 | `LEAN_MODE` | `0` | `1` for 512 MB hosts (see Option B) |
 | `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Any fastembed text model |
 | `MAX_CHARS` | `200000` (lean: `60000`) | Input cap per document |
@@ -147,6 +150,6 @@ Interactive docs are at `/docs` (FastAPI / OpenAPI).
 ## Tech stack
 
 **NLP:** BGE-small-en-v1.5 · ONNX Runtime (fastembed) · spaCy · MMR · Ward clustering · PCA · BM25 · RRF
-**GenAI:** Llama 3.3 70B on Groq (free) or Claude · streaming SSE · grounded prompting with citations
+**GenAI:** Gemini (free tier), Llama 3.3 70B on Groq, or Claude · streaming SSE · grounded prompting with citations
 **Backend:** FastAPI · Pydantic · NumPy (Ward clustering, PCA and BM25 implemented directly)
 **Frontend:** React 19 · TypeScript · Vite · Tailwind CSS v4 · Motion · Lucide

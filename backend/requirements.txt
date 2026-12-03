@@ -1,11 +1,4 @@
-fastapi==0.*
-uvicorn[standard]>=0.30
-fastembed>=0.4
-numpy>=1.26
-scikit-learn>=1.4
-httpx>=0.27
-pypdf>=4.0
-python-multipart>=0.0.9
-anthropic>=2.0
+-r requirements-lean.txt
+# Full mode adds a POS tagger for higher-quality candidate phrases (~230 MB RAM).
 spacy>=3.8,<3.9
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

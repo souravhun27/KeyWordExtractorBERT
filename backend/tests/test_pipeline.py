@@ -1,4 +1,6 @@
-from app.keyphrases import mine_candidates, extract
+import numpy as np
+
+from app.keyphrases import extract, mine_candidates, ward_clusters
 from app.rag import Document
 from app.text import chunk_text, clean
 
@@ -16,7 +18,7 @@ Chunking strategy matters: chunks that are too small lose context, chunks that a
 def test_candidates_do_not_cross_stopwords_or_punctuation():
     keys = {c.key for c in mine_candidates(TEXT)}
     assert "retrieval-augmented generation" in keys
-    assert "large language model" in keys  # lemmatised key
+    assert "large language model" in keys  # head noun lemmatised (spaCy) or singularised (lean)
     assert not any(k.startswith("the ") or k.endswith(" and") for k in keys)
 
 
@@ -34,3 +36,11 @@ def test_end_to_end_extraction_and_retrieval():
     assert any("rag" in p or "retrieval" in p for p in phrases)
     hits = doc.search("how are dense and sparse results combined?", k=2)
     assert "fusion" in hits[0]["text"].lower() or "fuses" in hits[0]["text"].lower()
+
+
+def test_ward_clustering_separates_obvious_groups():
+    rng = np.random.default_rng(0)
+    a = rng.normal(0, 0.05, (5, 8)) + 1
+    b = rng.normal(0, 0.05, (3, 8)) - 1
+    labels = ward_clusters(np.vstack([a, b]), 2)
+    assert set(labels[:5]) == {0} and set(labels[5:]) == {1}  # bigger cluster gets id 0

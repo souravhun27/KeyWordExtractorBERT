@@ -10,8 +10,18 @@ export const STAGES = [
   { key: "cluster_project", label: "Cluster + map", hint: "Ward clustering · PCA projection" },
 ] as const;
 
+const LEAN_HINT = "stop-word-bounded runs, plurals folded (lean mode)";
+
 /** While loading: stages light up on a timer. After: real per-stage timings from the API. */
-export function Pipeline({ timings, compact = false }: { timings?: Record<string, number>; compact?: boolean }) {
+export function Pipeline({
+  timings,
+  method,
+  compact = false,
+}: {
+  timings?: Record<string, number>;
+  method?: "pos" | "stopword-runs";
+  compact?: boolean;
+}) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (timings) return;
@@ -63,7 +73,11 @@ export function Pipeline({ timings, compact = false }: { timings?: Record<string
                 )}
               </div>
               <div className={`text-xs font-medium ${done || running ? "text-white" : "text-haze/60"}`}>{s.label}</div>
-              {!compact && <div className="mt-0.5 hidden text-[11px] leading-snug text-haze/70 md:block">{s.hint}</div>}
+              {!compact && (
+                <div className="mt-0.5 hidden text-[11px] leading-snug text-haze/70 md:block">
+                  {s.key === "candidates" && method === "stopword-runs" ? LEAN_HINT : s.hint}
+                </div>
+              )}
               {timings && (
                 <div className="mt-1 font-mono text-[11px] text-cyan-200/90">{(timings[s.key] ?? 0).toFixed(0)} ms</div>
               )}

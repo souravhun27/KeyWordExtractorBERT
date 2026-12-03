@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import math
+import os
+import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -20,6 +22,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from .config import settings
 from .embeddings import embed_passages
 from .text import STOPWORDS, phrase_segments, split_sentences
 
@@ -44,7 +47,10 @@ def _valid_token(tok: str) -> bool:
 
 @lru_cache(maxsize=1)
 def _nlp():
-    """spaCy tagger + lemmatizer only (no parser/NER): ~10k words/sec on one CPU core."""
+    """spaCy tagger + lemmatizer only (no parser/NER): ~10k words/sec on one CPU core.
+    Skipped in LEAN_MODE (saves ~230 MB RAM); candidates then come from stop-word runs."""
+    if settings.lean_mode:
+        return None
     try:
         import spacy
 
@@ -84,13 +90,49 @@ def _runs_pos(sent_doc) -> list[list]:
     return runs
 
 
+def _singular(word: str) -> str:
+    """Cheap plural folding for the tagger-free path: galaxies→galaxy, models→model."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is", "ics")):
+        return word[:-1]
+    return word
+
+
+_VERBISH = re.compile(r"(?:ed|ly|ize|ise|izes|ises|ify)$")
+
+
+@lru_cache(maxsize=2)
+def _lexicon(name: str) -> frozenset[str]:
+    """Word lists distilled from the POS-tagged Brown corpus by scripts/build_verb_lexicon.py:
+    verbish.txt (mostly verbs/adverbs) and ambiguous.txt (noun-or-verb). A tagger, as data."""
+    path = os.path.join(os.path.dirname(__file__), "data", name)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return frozenset(line.strip() for line in f if line.strip() and not line.startswith("#"))
+    except OSError:
+        return frozenset()
+
+
+def _is_verbish(tok: str) -> bool:
+    low = tok.lower()
+    if low in _lexicon("verbish.txt"):
+        return not tok.isupper()  # all-caps tokens are acronyms, not verbs
+    return tok.islower() and len(tok) > 4 and _VERBISH.search(tok) is not None
+
+
 def _runs_regex(sentence: str) -> list[list]:
+    """Tagger-free fallback. Words that are mostly verbs/adverbs (corpus lexicon, or
+    -ed/-ly/-ize suffixes) break a run, removing "researchers argued"-type fragments."""
     runs = []
     for seg in phrase_segments(sentence):
         cur = []
         for tok in seg:
-            if _valid_token(tok):
-                cur.append((tok, tok.lower(), "NOUN"))
+            # "temperatures matter", "teams measure": a noun-or-verb word after a plural is a verb.
+            after_plural = bool(cur) and _singular(cur[-1][0].lower()) != cur[-1][0].lower()
+            verb_after_plural = after_plural and tok.islower() and tok in _lexicon("ambiguous.txt")
+            if _valid_token(tok) and not _is_verbish(tok) and not verb_after_plural:
+                cur.append((tok, _singular(tok.lower()), "PROPN" if tok[0].isupper() and cur else "NOUN"))
             elif cur:
                 runs.append(cur)
                 cur = []
@@ -151,18 +193,37 @@ def mmr(doc_vec: np.ndarray, cand_vecs: np.ndarray, relevance: np.ndarray, top_n
     return chosen
 
 
+def ward_clusters(vecs: np.ndarray, k: int) -> np.ndarray:
+    """Agglomerative clustering with Ward linkage, in plain numpy (n <= ~30 keyphrases).
+    Merges the pair of clusters whose union least increases within-cluster variance:
+        Δ(A,B) = |A||B| / (|A|+|B|) · ||μA − μB||²"""
+    clusters = [[i] for i in range(len(vecs))]
+    cents = [vecs[i].astype(np.float64) for i in range(len(vecs))]
+    while len(clusters) > k:
+        best, pair = np.inf, (0, 1)
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                na, nb = len(clusters[i]), len(clusters[j])
+                d = na * nb / (na + nb) * float(np.sum((cents[i] - cents[j]) ** 2))
+                if d < best:
+                    best, pair = d, (i, j)
+        i, j = pair
+        na, nb = len(clusters[i]), len(clusters[j])
+        cents[i] = (cents[i] * na + cents[j] * nb) / (na + nb)
+        clusters[i] += clusters.pop(j)
+        cents.pop(j)
+    labels = np.empty(len(vecs), dtype=int)
+    # Number clusters by size so cluster 0 is always the dominant theme.
+    for rank, members in enumerate(sorted(clusters, key=len, reverse=True)):
+        labels[members] = rank
+    return labels
+
+
 def _cluster(vecs: np.ndarray) -> np.ndarray:
     n = len(vecs)
     if n < 4:
         return np.zeros(n, dtype=int)
-    from sklearn.cluster import AgglomerativeClustering
-
-    k = int(np.clip(round(math.sqrt(n / 1.6)), 2, 6))
-    labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(vecs)
-    # Re-number clusters by size so cluster 0 is always the dominant theme.
-    uniq, counts = np.unique(labels, return_counts=True)
-    order = {int(lab): i for i, lab in enumerate(uniq[np.argsort(-counts, kind="stable")])}
-    return np.array([order[int(lab)] for lab in labels])
+    return ward_clusters(vecs, int(np.clip(round(math.sqrt(n / 1.6)), 2, 6)))
 
 
 def _project(vecs: np.ndarray, n_main: int) -> np.ndarray:

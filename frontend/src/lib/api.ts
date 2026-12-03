@@ -31,6 +31,8 @@ export type Analysis = {
     chunks: number;
     candidates: number;
     reading_minutes: number;
+    candidate_method: "pos" | "stopword-runs";
+    truncated: boolean;
     timings_ms: Record<string, number>;
   };
   llm: LLMInfo;

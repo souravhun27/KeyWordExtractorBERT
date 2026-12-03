@@ -25,7 +25,8 @@ def _model():
     cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or os.path.join(
         os.path.dirname(os.path.dirname(__file__)), ".cache", "fastembed"
     )
-    return TextEmbedding(model_name=settings.embed_model, cache_dir=cache_dir)
+    extra = {"enable_cpu_mem_arena": False} if settings.lean_mode else {}
+    return TextEmbedding(model_name=settings.embed_model, cache_dir=cache_dir, **extra)
 
 
 def _normalize(m: np.ndarray) -> np.ndarray:
@@ -34,12 +35,12 @@ def _normalize(m: np.ndarray) -> np.ndarray:
     return (m / norms).astype(np.float32)
 
 
-def embed_passages(texts: list[str], batch_size: int = 64) -> np.ndarray:
+def embed_passages(texts: list[str], batch_size: int | None = None) -> np.ndarray:
     """Embed documents / candidate phrases. Returns L2-normalised (n, d)."""
     if not texts:
         return np.zeros((0, 384), dtype=np.float32)
     with _lock:
-        vecs = list(_model().passage_embed(texts, batch_size=batch_size))
+        vecs = list(_model().passage_embed(texts, batch_size=batch_size or settings.embed_batch_size))
     return _normalize(np.vstack(vecs))
 
 

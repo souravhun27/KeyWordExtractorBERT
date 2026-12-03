@@ -14,11 +14,12 @@ ENV PYTHONUNBUFFERED=1 \
     FASTEMBED_CACHE_PATH=/app/.cache/fastembed \
     STATIC_DIR=/app/frontend/dist
 
+# Set LEAN_MODE=1 at runtime on 512 MB hosts; spaCy is then never loaded.
 # Hugging Face Spaces runs containers as uid 1000.
 RUN useradd -m -u 1000 user
 WORKDIR /app
 
-COPY backend/requirements.txt backend/requirements.txt
+COPY backend/requirements*.txt backend/
 RUN pip install -r backend/requirements.txt
 
 COPY backend/ backend/
@@ -31,4 +32,5 @@ RUN cd backend && python -c "from app.embeddings import warmup; warmup()" \
 USER user
 WORKDIR /app/backend
 EXPOSE 7860
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+# Single worker: each extra process would load the embedding model again.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1"]

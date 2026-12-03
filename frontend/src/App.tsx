@@ -188,7 +188,7 @@ export default function App() {
                   </div>
 
                   <div className="col-span-12">
-                    <Pipeline timings={data.stats.timings_ms} />
+                    <Pipeline timings={data.stats.timings_ms} method={data.stats.candidate_method} />
                   </div>
                 </div>
               </motion.section>
@@ -306,6 +306,11 @@ function ResultsHeader({ data, label, onNew }: { data: Analysis; label?: string;
           </div>
         ))}
       </div>
+      {s.truncated && (
+        <div className="glass rounded-xl px-3 py-1.5 text-xs text-amber-200">
+          Long document: analysed the first {s.words.toLocaleString()} words
+        </div>
+      )}
       <button
         onClick={onNew}
         className="ml-auto flex items-center gap-2 rounded-xl bg-white/[0.04] px-4 py-2.5 text-sm text-mist ring-1 ring-white/10 transition hover:bg-white/[0.08] hover:text-white"

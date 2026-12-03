@@ -6,17 +6,32 @@ import io
 import re
 from dataclasses import dataclass
 
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-
-# sklearn's list plus filler words that make poor keyphrases on their own.
-STOPWORDS: frozenset[str] = frozenset(ENGLISH_STOP_WORDS) | frozenset(
+# Function words + filler. Curated from the classic Glasgow/sklearn list, minus nouns
+# that make legitimate keyphrases ("system", "interest", "detail", "name", "fire"...).
+STOPWORDS: frozenset[str] = frozenset(
     """
-    also however thus therefore use used using uses new like just way ways make makes made
-    get gets got one two three many much may might can could would should will shall must
-    said says say lot lots thing things really very well within without across based upon
-    via etc including include includes included able often usually various several first
-    second third last next today yesterday tomorrow year years time times day days per
-    let lets us
+    a about above across after afterwards again against all almost alone along already also although
+    always am among amongst an and another any anyhow anyone anything anyway anywhere are around as at
+    back be became because become becomes becoming been before beforehand behind being below beside
+    besides between beyond both but by can cannot cant co could couldnt do does doing done down due
+    during each eg eight either eleven else elsewhere enough etc even ever every everyone everything
+    everywhere except few fifteen fifty first five for former formerly forty four from further get gets
+    got give go had has hasnt have having he hence her here hereafter hereby herein hereupon hers herself
+    him himself his how however hundred i ie if in inc indeed into is it its itself just keep last latter
+    latterly least less ltd made make makes many may me meanwhile might mine more moreover most mostly
+    much must my myself namely neither never nevertheless next nine no nobody none noone nor not nothing
+    now nowhere of off often on once one only onto or other others otherwise our ours ourselves out over
+    own per perhaps please put rather re same say says said see seem seemed seeming seems several she
+    should since six sixty so some somehow someone something sometime sometimes somewhere still such
+    take ten than that the their them themselves then thence there thereafter thereby therefore therein
+    thereupon these they third this those though three through throughout thru thus to together too
+    toward towards twelve twenty two un under until up upon us very via was we well were what whatever
+    when whence whenever where whereafter whereas whereby wherein whereupon wherever whether which while
+    whither who whoever whole whom whose why will with within without would yet you your yours yourself
+    yourselves
+    use used using uses new like way ways able lot lots thing things really based including include
+    includes included various often usually second today yesterday tomorrow year years time times day
+    days let lets shall
     """.split()
 )
 

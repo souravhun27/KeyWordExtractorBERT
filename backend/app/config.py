@@ -47,8 +47,13 @@ class Settings:
 
     provider_override: str = field(default_factory=lambda: _env("LLM_PROVIDER").lower())
 
-    max_chars: int = int(os.getenv("MAX_CHARS", "200000"))
-    max_docs_in_memory: int = int(os.getenv("MAX_DOCS", "64"))
+    # LEAN_MODE=1 targets 512 MB hosts (Render/Koyeb free tiers): no spaCy, small embedding
+    # batches, no ONNX memory arena, smaller input cap and document cache.
+    lean_mode: bool = os.getenv("LEAN_MODE", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+    max_chars: int = int(os.getenv("MAX_CHARS") or (60000 if lean_mode else 200000))
+    max_docs_in_memory: int = int(os.getenv("MAX_DOCS") or (8 if lean_mode else 64))
+    embed_batch_size: int = 8 if lean_mode else 64
     cors_origins: str = field(default_factory=lambda: _env("CORS_ORIGINS", "*"))
 
     @property

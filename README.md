@@ -55,6 +55,7 @@ Everything is linked: hovering a keyphrase lights it up on the map, in the ranke
 - **Why hybrid retrieval?** Embeddings blur exact tokens (names, codes, numbers) and BM25 misses paraphrases. RRF merges the two rankings without calibrating their score scales.
 - **Context compression.** Free LLM tiers have tight tokens-per-minute limits, so long documents are reduced to the chunks closest to the document centroid before summarisation.
 - **Graceful degradation.** Every GenAI feature has a local fallback, so the demo never breaks during an interview.
+- **Lean mode for 512 MB hosts.** The POS tagger is replaced by word lists distilled from a tagged corpus, and scikit-learn is replaced by a ~25-line numpy Ward clustering. Peak RAM drops from ~1 GB to ~260 MB.
 
 ## Run locally
 
@@ -94,7 +95,24 @@ Free CPU Spaces give 2 vCPU and 16 GB RAM, which is plenty. The `Dockerfile` bui
 
 Free Spaces sleep after about 48 hours without traffic and wake on the next visit.
 
-### Option B: Vercel (UI) + Hugging Face Space (API)
+### Option B: a 512 MB host (Render free tier) with lean mode
+
+Set `LEAN_MODE=1` and the API fits in **~260 MB peak** (measured on a 60k-character document: analyze + summary + chat, three times over). Full mode peaks around 1 GB on 200k characters.
+
+| | Full mode | Lean mode |
+|---|---|---|
+| Candidate phrases | spaCy POS tagger + lemmatiser | word lists distilled from the tagged Brown corpus (45 KB) |
+| Peak RAM | ~1 GB (200k chars) | ~260 MB (60k chars) |
+| Input cap / cached docs | 200k chars / 64 | 60k chars / 8 |
+| ONNX memory arena, batch size | on, 64 | off, 8 |
+
+How lean mode keeps phrase quality without a tagger: `scripts/build_verb_lexicon.py` counts how each word is tagged across 1M words of the Brown corpus. Words that are mostly verbs or adverbs always break a candidate phrase. Noun-or-verb words break it only after a plural noun ("trees **need**", "teams **measure**"). The tagger is distilled into two text files, with no runtime dependency.
+
+Deploy: on [Render](https://render.com) choose **New → Blueprint**, pick this repository, and fill in `GROQ_API_KEY`. `render.yaml` already sets `LEAN_MODE=1`. Free instances sleep after 15 minutes idle, and the first request after that takes about a minute.
+
+The same switch works anywhere, for example `LEAN_MODE=1` with `pip install -r backend/requirements-lean.txt` on a small VM.
+
+### Option C: Vercel (UI) + Hugging Face Space (API)
 
 Deploy the API as in Option A, then import `frontend/` into [Vercel](https://vercel.com) with the environment variable `VITE_API_URL=https://<your-user>-lumen.hf.space`. Set `CORS_ORIGINS=https://<your-app>.vercel.app` on the Space.
 
@@ -107,8 +125,10 @@ Deploy the API as in Option A, then import `frontend/` into [Vercel](https://ver
 | `ANTHROPIC_API_KEY` | none | Use Claude instead (paid; uses the official SDK) |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model id |
 | `LLM_PROVIDER` | auto | Force `groq`, `anthropic` or `none` |
+| `LEAN_MODE` | `0` | `1` for 512 MB hosts (see Option B) |
 | `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Any fastembed text model |
-| `MAX_CHARS` | `200000` | Input cap per document |
+| `MAX_CHARS` | `200000` (lean: `60000`) | Input cap per document |
+| `MAX_DOCS` | `64` (lean: `8`) | Analysed documents kept in memory for chat |
 | `CORS_ORIGINS` | `*` | Comma-separated origins when the UI is hosted elsewhere |
 
 ## API
@@ -128,5 +148,5 @@ Interactive docs are at `/docs` (FastAPI / OpenAPI).
 
 **NLP:** BGE-small-en-v1.5 · ONNX Runtime (fastembed) · spaCy · MMR · Ward clustering · PCA · BM25 · RRF
 **GenAI:** Llama 3.3 70B on Groq (free) or Claude · streaming SSE · grounded prompting with citations
-**Backend:** FastAPI · Pydantic · NumPy · scikit-learn
+**Backend:** FastAPI · Pydantic · NumPy (Ward clustering, PCA and BM25 implemented directly)
 **Frontend:** React 19 · TypeScript · Vite · Tailwind CSS v4 · Motion · Lucide

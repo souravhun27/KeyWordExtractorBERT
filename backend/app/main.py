@@ -33,8 +33,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(_: FastAPI):
     t0 = time.perf_counter()
     await asyncio.gather(asyncio.to_thread(warmup), asyncio.to_thread(_nlp))
-    log.info("embedding model %s ready in %.1fs · llm=%s %s", settings.embed_model,
-             time.perf_counter() - t0, settings.provider, settings.llm_model)
+    log.info("embedding model %s ready in %.1fs · llm=%s %s · lean=%s", settings.embed_model,
+             time.perf_counter() - t0, settings.provider, settings.llm_model, settings.lean_mode)
     yield
 
 
@@ -89,7 +89,7 @@ def _sse_response(gen: AsyncIterator[str]) -> StreamingResponse:
 # ------------------------------------------------------------------ routes
 @app.get("/api/health")
 def health():
-    return {"ok": True, "embed_model": settings.embed_model, "llm": {
+    return {"ok": True, "embed_model": settings.embed_model, "lean_mode": settings.lean_mode, "llm": {
         "enabled": llm.enabled(), "provider": settings.provider, "model": settings.llm_model}}
 
 
@@ -111,7 +111,8 @@ async def extract_upload(file: UploadFile = File(...)):
 @app.post("/api/analyze")
 def analyze(body: AnalyzeIn):
     t_all = time.perf_counter()
-    text = clean(body.text)[: settings.max_chars]
+    full = clean(body.text)
+    text = full[: settings.max_chars]
 
     t0 = time.perf_counter()
     doc = Document.build(text)
@@ -136,6 +137,8 @@ def analyze(body: AnalyzeIn):
             "chunks": len(doc.chunks),
             "candidates": res.candidate_count,
             "reading_minutes": max(1, round(n_words / 230)),
+            "candidate_method": "pos" if _nlp() is not None else "stopword-runs",
+            "truncated": len(full) > settings.max_chars,
             "timings_ms": {k: round(v * 1000, 1) for k, v in timings.items()},
         },
         "llm": {"enabled": llm.enabled(), "provider": settings.provider, "model": settings.llm_model},
